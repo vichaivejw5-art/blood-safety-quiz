@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>หลักการให้เลือดปลอดภัย แบบทดสอบ</title>
+<style>
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:#0d2426;color:#fff;font:17px/1.6 "Noto Sans Thai","Leelawadee UI","Sukhumvit Set",Thonburi,Loma,sans-serif;min-height:100vh;display:grid;place-items:center}
+main{width:min(1200px,100%,calc((100vh - 70px)*16/9));min-width:min(100%,640px)}
+#stage{display:grid;grid-template-columns:minmax(0,1fr);position:relative;overflow:hidden;background:#0d2426;width:100%}
+#stage.blur::before{content:"";grid-area:1/1;padding-top:56.25%}
+#stage.blur video{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;object-fit:cover;filter:blur(14px);transform:scale(1.08)}
+#sound{z-index:3;align-self:start;justify-self:center;margin-top:16px;background:#c8202f;font-weight:700;box-shadow:0 2px 14px #0008}
+#stage>*{grid-area:1/1}
+video{width:100%;aspect-ratio:16/9;display:block;background:#000;align-self:center}
+#stage:fullscreen{align-items:center;overflow:auto}
+#stage:fullscreen video{height:100vh;object-fit:contain}
+#stage.blur:fullscreen video{object-fit:cover;height:100%;transform:none}
+#stage.blur:fullscreen::before{padding:0}
+#panel{z-index:2;background:rgba(6,26,28,.52);text-shadow:0 1px 6px #000a;padding:clamp(18px,3vw,40px);display:flex;flex-direction:column;justify-content:center;gap:12px}
+#stage:fullscreen #panel{min-height:100vh;padding-inline:max(24px,12vw)}
+[hidden]{display:none!important}
+h1{font-size:clamp(21px,2.6vw,32px);line-height:1.4;margin:0}
+p{margin:0}.sub{color:#fff}
+button{font:inherit;color:inherit;cursor:pointer;border:0;border-radius:8px;min-height:46px;padding:9px 18px}
+button:focus-visible,input:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+.opt,.res{text-shadow:none}
+.opt{display:block;width:100%;text-align:left;background:#fff;color:#12292b;margin-top:9px}
+.opt:hover{background:#d9efec}
+.opt b{display:inline-block;width:2em}
+.go{background:#c8202f;color:#fff;font-weight:700;align-self:flex-start}
+.go:hover{background:#a91624}
+.res{background:#fff;color:#12292b;border-radius:8px;padding:12px 16px}
+.res .ok{color:#08703f;font-weight:700}.res .no{color:#b3121f;font-weight:700}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+#bar{display:flex;gap:10px;align-items:center;padding:10px 12px}
+#bar button{background:#1d4a4d}
+#seek{flex:1;accent-color:#ff6b6b;height:30px}
+</style></head><body><main>
+<div id="stage"><video id="v" playsinline preload="auto"></video><section id="panel" aria-live="polite" hidden></section><button id="sound" hidden>แตะเพื่อเปิดเสียง</button></div>
+<div id="bar"><button id="play">เล่น</button><input id="seek" type="range" min="0" max="276" step="0.1" value="0" aria-label="ตำแหน่งวิดีโอ"><span id="time">0:00</span><button id="full">เต็มจอ</button></div>
+</main>
+<script>
+/* ===== แก้คำถาม ตัวเลือก เฉลย ได้ที่นี่ =====
+   start / end = วินาทีที่คำถามเริ่มและจบในวิดีโอ, answer = ลำดับข้อถูก (0 = ก, 1 = ข, 2 = ค, 3 = ง) */
+const QUESTIONS=[
+{start:80.9,end:92.6,q:"ข้อใดต้องตรวจสอบให้ตรงกันระหว่างถุงโลหิตกับใบขอเลือด?",
+ options:["ชื่อ-นามสกุล และ HN","หมู่เลือด ABO และ Rh","หมายเลขถุงและวันหมดอายุ","ถูกทุกข้อ"],answer:3,
+ why:"ชื่อ-นามสกุล/HN หมู่เลือด ABO/Rh หมายเลขถุงและวันหมดอายุ ต้องตรงกันทั้งหมด"},
+{start:148.55,end:160.1,q:"วิธีใดคือวิธีระบุตัวผู้ป่วยที่ถูกต้องที่สุด?",
+ options:["ถามชื่อผู้ป่วย","ดูเฉพาะป้ายชื่อที่เตียง","ให้ผู้ป่วยบอกชื่อและเทียบกับสายรัดข้อมือและถุงเลือด","ให้ญาติเป็นผู้ยืนยันตัวตน"],answer:2,
+ why:"ให้ผู้ป่วยบอกชื่อเอง แล้วเทียบกับสายรัดข้อมือและถุงเลือด"},
+{start:215.95,end:227.1,q:"หากผู้ป่วยมีอาการไข้และหนาวสั่นขณะได้รับเลือด ควรทำอย่างไรเป็นอันดับแรก?",
+ options:["ลดอัตราการไหลของเลือด","ให้ยาลดไข้แล้วให้เลือดต่อ","หยุดให้เลือดทันที ค้างสาย IV ไว้ด้วย NaCl และรายงานแพทย์","เฝ้าสังเกตอาการต่อไป"],answer:2,
+ why:"หยุดให้เลือดทันที คงสายไว้ด้วย NaCl แล้วรายงานแพทย์"}];
+const RESULT_AT=256.2; /* วินาทีที่แสดงเฉลย */
+const RESULT_SECONDS=20; /* แสดงเฉลยนานกี่วินาที */
+const L=["ก.","ข.","ค.","ง."];
+</script>
+<script>{
+const $=i=>document.getElementById(i),v=$('v'),panel=$('panel');
+let ans=[],shown=false,open='',timer=0;
+const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+const show=(...n)=>{panel.replaceChildren(...n);panel.hidden=false;$('stage').classList.add('blur')};
+const close=()=>{clearInterval(timer);open='';panel.hidden=true;$('stage').classList.remove('blur')};
+const unmute=()=>{v.muted=false;$('sound').hidden=true};
+const btn=(x,f,c='go')=>{const b=el('button',c,x);b.onclick=f;return b};
+function start(){unmute();ans=[];shown=false;close();v.currentTime=0;v.play()}
+function intro(){open='start';show(el('h1','','หลักการให้เลือดปลอดภัย'),el('p','sub',`ระหว่างวิดีโอมีคำถาม ${QUESTIONS.length} ข้อ วิดีโอจะหยุดรอจนกว่าจะเลือกคำตอบ และแสดงคะแนนพร้อมเฉลยในช่วงท้าย`),btn('เริ่มดูวิดีโอ',start))}
+function ask(i){open='q';v.pause();const q=QUESTIONS[i];v.currentTime=q.start;const box=el('div');
+ q.options.forEach((o,k)=>{const b=btn('',()=>{ans[i]=k;unmute();close();v.currentTime=q.end;v.play()},'opt');b.append(el('b','',L[k]),o);box.append(b)});
+ show(el('p','sub',`คำถามข้อที่ ${i+1} จาก ${QUESTIONS.length}`),el('h1','',q.q),box)}
+function results(){open='r';shown=true;v.pause();const s=QUESTIONS.filter((q,i)=>ans[i]===q.answer).length;
+ const go=()=>{close();v.play()},row=el('div','row'),end=Date.now()+RESULT_SECONDS*1000,left=el('p','sub');row.style.alignItems='center';
+ const tick=()=>{const n=Math.ceil((end-Date.now())/1000);if(n<=0)return go();left.textContent=`เล่นต่อใน ${n} วินาที`};tick();timer=setInterval(tick,200);
+ row.append(btn('ดูช่วงท้ายต่อ',go),btn('ทำใหม่อีกครั้ง',start,'opt'));row.lastChild.style.cssText='width:auto;margin:0';row.append(left);
+ show(el('h1','',`ตอบถูก ${s} จาก ${QUESTIONS.length} ข้อ`),...QUESTIONS.map((q,i)=>{const ok=ans[i]===q.answer,d=el('div','res');
+  d.append(el('div','',`${i+1}. ${q.q}`),el('div',ok?'ok':'no',`${ok?'✓ ถูกต้อง':'✗ ยังไม่ถูก'} คุณเลือก ${L[ans[i]]} ${q.options[ans[i]]}`));
+  if(!ok)d.append(el('div','ok',`เฉลย ${L[q.answer]} ${q.options[q.answer]}`));d.append(el('div','',q.why));return d}),row)}
+function check(){const t=v.currentTime;$('seek').value=t;$('time').textContent=Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+ if(open)return;
+ const i=QUESTIONS.findIndex((q,k)=>ans[k]===undefined&&t>=q.start);
+ if(i>=0){v.currentTime=QUESTIONS[i].start;return ask(i)}
+ const d=QUESTIONS.find(q=>t>=q.start&&t<q.end-.3);if(d){v.currentTime=d.end;return}
+ if(!shown&&t>=RESULT_AT)results()}
+(function loop(){if(!v.paused)check();requestAnimationFrame(loop)})();
+v.ontimeupdate=v.onseeked=check;
+v.onplay=()=>{if(open)v.pause();else $('play').textContent='หยุด'};v.onpause=()=>$('play').textContent='เล่น';v.onended=()=>$('play').textContent='เริ่มใหม่';
+$('sound').onclick=()=>{unmute();if(v.currentTime<10)v.currentTime=0};
+async function auto(){try{await v.play()}catch{v.muted=true;try{await v.play();$('sound').hidden=false}catch{intro()}}}
+$('play').onclick=()=>{if(open==='start'||v.ended)start();else if(!open)v.paused?v.play():v.pause()};
+$('seek').oninput=e=>{const t=+e.target.value;if(open==='q'||open==='start')return check();if(open)close();v.currentTime=t};
+$('full').hidden=!document.fullscreenEnabled;$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():$('stage').requestFullscreen();
+v.src='video.mp4';auto();
+}</script>
+</body></html>
